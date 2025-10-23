@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Marcus Dieta</title>
+  <style>
+    :root{--bg:#f7f7f7;--card:#ffffff;--accent:#007aff;--muted:#6e6e6e;--glass:rgba(255,255,255,0.9)}
+    *{box-sizing:border-box;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif}
+    body{margin:0;min-height:100vh;background:var(--bg);color:#000;padding:20px}
+    .app{max-width:500px;margin:0 auto;display:grid;grid-template-columns:1fr;gap:16px}
+    header{display:flex;flex-direction:column;gap:4px;align-items:center}
+    h1{margin:0;font-size:24px;font-weight:600;color:var(--accent)}
+    .card{background:var(--card);padding:16px;border-radius:20px;box-shadow:0 4px 20px rgba(0,0,0,0.08)}
+    form .row{display:flex;gap:8px;margin-bottom:10px}
+    label{font-size:13px;color:var(--muted)}
+    input,select,button{width:100%;padding:10px;border-radius:12px;border:1px solid rgba(0,0,0,0.1);background:var(--glass);color:#000;font-size:14px}
+    button{background:var(--accent);color:#fff;border:none;font-weight:600;cursor:pointer}
+    .preview{display:flex;flex-direction:column;gap:10px;align-items:center;margin-top:10px}
+    img#foodPreview{max-width:100%;border-radius:12px;max-height:250px;object-fit:cover}
+    .result{font-size:14px;margin-top:8px}
+    .muted{color:var(--muted)}
+    .food-list{max-height:200px;overflow:auto;padding:6px;border-radius:10px;background:rgba(0,0,0,0.03)}
+    @media (max-width:500px){.app{padding:10px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Marcus Dieta</h1>
+      <div class="muted">emagrece peste</div>
+    </header>
+
+    <section class="card">
+      <h3>Cadastro do usuário</h3>
+      <form id="profileForm">
+        <div class="row">
+          <div style="flex:1">
+            <label>Nome</label>
+            <input id="name" type="text" required />
+          </div>
+          <div style="width:120px">
+            <label>Idade</label>
+            <input id="age" type="number" min="8" max="120" required />
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label>Peso (kg)</label>
+            <input id="weight" type="number" step="0.1" required />
+          </div>
+          <div style="width:120px">
+            <label>Altura (cm)</label>
+            <input id="height" type="number" step="0.1" required />
+          </div>
+          <div style="width:120px">
+            <label>Sexo</label>
+            <select id="sex"><option value="male">Masculino</option><option value="female">Feminino</option></select>
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label>Meta</label>
+            <select id="goal"><option value="maintain">Manter peso</option><option value="lose">Perder peso</option><option value="gain">Ganhar peso</option></select>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" id="saveProfile">Salvar perfil</button>
+          <button type="button" id="loadProfile">Carregar</button>
+        </div>
+      </form>
+      <div style="margin-top:12px" class="card">
+        <h3>Resumo calórico</h3>
+        <div id="tdeeResult" class="result muted">Preencha e salve o perfil para ver estimativas.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Registrar alimento</h3>
+      <input type="file" id="imageInput" accept="image/*" />
+      <div class="preview">
+        <img id="foodPreview" alt="preview" src="" />
+      </div>
+      <div class="muted">Clique em um alimento sugerido para preencher ou digite manualmente.</div>
+      <input id="foodName" type="text" placeholder="Nome do alimento" style="margin-top:10px" />
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1">
+          <label>Porção</label>
+          <input id="servings" type="number" step="0.1" value="1" />
+        </div>
+        <div style="width:120px">
+          <label>Unidade</label>
+          <select id="unit"><option value="portion">porção</option><option value="g">gramas</option></select>
+        </div>
+      </div>
+      <button id="estimateBtn" style="margin-top:10px">Estimar calorias</button>
+      <div id="estimateResult" class="result"></div>
+      <div id="goalAdvice" class="result muted" style="margin-top:10px">Carregue seu perfil para ver como essa refeição se encaixa na sua meta.</div>
+    </section>
+
+    <footer class="muted" style="text-align:center; font-size:12px; margin-top:20px">Prototipo educativo - use informações de calorias como referência.</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@3.1.0/dist/mobilenet.min.js"></script>
+  <script>
+    let mobilenetModel = null;
+    (async function(){
+      mobilenetModel = await mobilenet.load({version:3, alpha:1.0});
+    })();
+
+    const FOOD_DB = {
+      'banana': {name:'Banana (média)', kcal:105},
+      'apple': {name:'Maçã (média)', kcal:95},
+      'rice': {name:'Arroz (1 xícara cozida)', kcal:200},
+      'chicken': {name:'Frango grelhado (100g)', kcal:165},
+      'bread': {name:'Pão (1 fatia)', kcal:80},
+      'egg': {name:'Ovo (1 unidade)', kcal:78}
+    };
+
+    function saveProfile(profile){ localStorage.setItem('marcusProfile', JSON.stringify(profile)); }
+    function loadProfile(){ return JSON.parse(localStorage.getItem('marcusProfile') || 'null'); }
+
+    function calcBMR(profile){
+      return profile.sex==='male'? 10*profile.weight + 6.25*profile.height - 5*profile.age + 5 : 10*profile.weight + 6.25*profile.height - 5*profile.age -161;
+    }
+
+    function calcTDEE(profile){
+      const bmr = calcBMR(profile);
+      let tdee = bmr; if(profile.goal==='lose') tdee=Math.max(1200,bmr-500); if(profile.goal==='gain') tdee=bmr+300; return {bmr, tdee};
+    }
+
+    document.getElementById('saveProfile').addEventListener('click',()=>{
+      const profile = {
+        name:document.getElementById('name').value,
+        age:Number(document.getElementById('age').value),
+        weight:Number(document.getElementById('weight').value),
+        height:Number(document.getElementById('height').value),
+        sex:document.getElementById('sex').value,
+        goal:document.getElementById('goal').value
+      };
+      saveProfile(profile); renderTDEE(profile); alert('Perfil salvo!');
+    });
+
+    document.getElementById('loadProfile').addEventListener('click',()=>{
+      const p = loadProfile();
+      if(!p){ alert('Nenhum perfil salvo'); return; }
+      document.getElementById('name').value=p.name;
+      document.getElementById('age').value=p.age;
+      document.getElementById('weight').value=p.weight;
+      document.getElementById('height').value=p.height;
+      document.getElementById('sex').value=p.sex;
+      document.getElementById('goal').value=p.goal;
+      renderTDEE(p); alert('Perfil carregado!');
+    });
+
+    function renderTDEE(profile){
+      const {bmr,tdee}=calcTDEE(profile);
+      document.getElementById('tdeeResult').innerHTML=`BMR: ${Math.round(bmr)} kcal/dia — Meta diária: ${Math.round(tdee)} kcal/dia.`;
+    }
+
+    function estimateCalories(foodName, servings, unit){
+      const lowered=(foodName||'').toLowerCase();
+      for(const k in FOOD_DB){ if(lowered.includes(k)){ return FOOD_DB[k].kcal*Number(servings); } }
+      return unit==='g'? Number(servings)*2 : null;
+    }
+
+    document.getElementById('estimateBtn').addEventListener('click',()=>{
+      const name=document.getElementById('foodName').value;
+      const servings=Number(document.getElementById('servings').value);
+      const unit=document.getElementById('unit').value;
+      const kcal=estimateCalories(name,servings,unit);
+      const resEl=document.getElementById('estimateResult');
+      if(kcal===null){ resEl.textContent='Não foi possível estimar calorias com precisão'; return; }
+      resEl.textContent=`Estimativa: ${Math.round(kcal)} kcal`; 
+      const profile=loadProfile();
+      const ga=document.getElementById('goalAdvice');
+      if(!profile){ ga.textContent='Carregue seu perfil para ver meta diária.'; return; }
+      const {tdee}=calcTDEE(profile);
+      ga.textContent=`Esta refeição equivale a ${((kcal/tdee)*100).toFixed(1)}% da sua meta diária (${Math.round(tdee)} kcal).`;
+    });
+
+    const imageInput=document.getElementById('imageInput');
+    const preview=document.getElementById('foodPreview');
+    imageInput.addEventListener('change',async ev=>{
+      const file=ev.target.files[0]; if(!file) return;
+      const url=URL.createObjectURL(file); preview.src=url;
+      if(!mobilenetModel) return;
+      const results=await mobilenetModel.classify(preview,3);
+      if(results.length>0){ document.getElementById('foodName').value=results[0].className; }
+    });
+  </script>
+</body>
+</html>
